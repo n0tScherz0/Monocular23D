@@ -7,6 +7,38 @@ An end-to-end computer vision pipeline that reconstructs a 3D model from a **sin
 
 The pipeline combines pretrained computer vision models with classical 3D geometry to transform a 2D image into a colored 3D point cloud, reconstruct a surface mesh, and export the final result as a **GLB 3D model**.
 
+## Reconstruction Results
+
+<table>
+<tr>
+<td width="50%" align="center">
+<img src="assets/input.jpg" alt="Original Input Image" width="100%">
+<br>
+<b>Original RGB Image</b>
+</td>
+
+<td width="50%" align="center">
+<img src="assets/depth.png" alt="Estimated Depth Map" width="100%">
+<br>
+<b>Metric Depth Estimation</b>
+</td>
+</tr>
+
+<tr>
+<td width="50%" align="center">
+<img src="assets/pointcloud.gif" alt="Generated Point Cloud" width="100%">
+<br>
+<b>Generated Colored Point Cloud</b>
+</td>
+
+<td width="50%" align="center">
+<img src="assets/mesh.gif" alt="Reconstructed Mesh" width="100%">
+<br>
+<b>Reconstructed 3D Mesh</b>
+</td>
+</tr>
+</table>
+
 ## Pipeline Overview
 
 ```text
