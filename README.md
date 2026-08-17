@@ -1,11 +1,8 @@
-
-
-
 # Monocular 2D-to-3D Reconstruction Pipeline
 
-An end-to-end computer vision pipeline that reconstructs a 3D model from a **single RGB image** using monocular metric depth estimation, camera calibration, geometric back-projection, point cloud generation, and surface reconstruction.
+An end-to-end computer vision pipeline that reconstructs a 3D representation from a **single RGB image** using monocular metric depth estimation, camera calibration, geometric back-projection, colored point cloud generation, and surface reconstruction.
 
-The pipeline combines pretrained computer vision models with classical 3D geometry to transform a 2D image into a colored 3D point cloud, reconstruct a surface mesh, and export the final result as a **GLB 3D model**.
+The pipeline combines pretrained computer vision models with classical 3D geometry to transform a 2D image into a dense colored point cloud, reconstruct a surface mesh, and export the final result as a **GLB 3D model**.
 
 ## Reconstruction Results
 
@@ -57,9 +54,9 @@ Input RGB Image
 └─────────┬─────────┘
           │
           ▼
-┌─────────────────────────┐
-│ Geometric Back-Projection│
-└────────────┬────────────┘
+┌──────────────────────────┐
+│ Geometric Back-Projection │
+└────────────┬─────────────┘
              │
              ▼
       Colored Point Cloud
@@ -73,7 +70,7 @@ Input RGB Image
 └────────────┬────────────┘
              │
              ▼
-       Surface Reconstruction
+     Surface Reconstruction
              │
              ▼
        Final GLB Model
@@ -85,10 +82,10 @@ Input RGB Image
 * Uses **Metric3D** for monocular metric depth estimation.
 * Uses **GeoCalib** to estimate camera intrinsics automatically.
 * Generates dense colored point clouds through geometric back-projection.
-* Performs point cloud downsampling and normal estimation.
+* Performs point cloud downsampling, normal estimation, and normal orientation.
 * Supports surface reconstruction using Ball Pivoting and Poisson-based meshing.
 * Exports the reconstructed model as a GLB file.
-* Provides a Python pipeline that automates the complete reconstruction workflow.
+* Provides an automated Python pipeline for end-to-end reconstruction.
 
 ## Project Structure
 
@@ -100,6 +97,12 @@ Monocular23D/
 ├── requirements.txt
 ├── README.md
 ├── .gitignore
+│
+├── assets/
+│   ├── input.jpg
+│   ├── depth.png
+│   ├── pointcloud.gif
+│   └── mesh.gif
 │
 ├── inputs/
 │   └── Place input images here
@@ -121,7 +124,7 @@ Monocular23D/
 
 ## Installation
 
-> **Note:** This project was developed and tested in a dedicated Python environment with CUDA support. Installation can require additional configuration depending on your operating system, Python version, PyTorch version, and CUDA setup.
+> **Important:** This project was developed and tested in a dedicated Python environment with CUDA support. Compatibility between Python, PyTorch, CUDA, MMCV, and the system build environment is important.
 
 ### 1. Clone the Repository
 
@@ -158,16 +161,16 @@ Then activate the environment again:
 
 ### 3. Install PyTorch
 
-Install a PyTorch version compatible with your CUDA environment.
-
 The development environment used:
 
 ```text
+Python: 3.10.11
 PyTorch: 2.0.1
-CUDA: 11.8
+Torchvision: 0.15.2
+CUDA Runtime: 11.8
 ```
 
-Example installation:
+Install the corresponding PyTorch build:
 
 ```bash
 pip install torch==2.0.1 torchvision==0.15.2 --index-url https://download.pytorch.org/whl/cu118
@@ -178,22 +181,79 @@ Verify GPU availability:
 ```python
 import torch
 
-print(torch.__version__)
-print(torch.cuda.is_available())
+print("PyTorch:", torch.__version__)
+print("CUDA available:", torch.cuda.is_available())
 
 if torch.cuda.is_available():
-    print(torch.cuda.get_device_name(0))
+    print("GPU:", torch.cuda.get_device_name(0))
 ```
 
-### 4. Install Project Dependencies
+### 4. Install OpenMIM
 
-Install the remaining dependencies:
+Metric3D uses components from the OpenMMLab ecosystem. Install OpenMIM:
+
+```bash
+pip install openmim
+```
+
+### 5. Install MMEngine and MMCV
+
+Install MMEngine:
+
+```bash
+mim install mmengine
+```
+
+Then install MMCV:
+
+```bash
+mim install mmcv==2.2.0
+```
+
+Verify the installation:
+
+```bash
+python -c "import mmcv; import mmengine; print('MMCV and MMEngine installed successfully')"
+```
+
+> **Note:** Depending on your Python, PyTorch, CUDA, and operating system configuration, MMCV may attempt to compile CUDA/C++ extensions locally.
+
+### 6. CUDA and C++ Build Requirements
+
+If MMCV fails to install or attempts to build extensions locally, you may need:
+
+* NVIDIA CUDA Toolkit
+* Visual Studio Community or Visual Studio Build Tools
+* Desktop Development with C++
+* MSVC C++ compiler
+* Windows SDK
+* CMake tools for Windows
+
+After installing the CUDA Toolkit, verify that the CUDA compiler is available:
+
+```bash
+nvcc --version
+```
+
+> **Note:** A compatible prebuilt MMCV package may install without requiring CUDA Toolkit or Visual Studio. These tools are primarily required when local compilation is necessary.
+
+### 7. Install GeoCalib
+
+Install GeoCalib directly from its GitHub repository:
+
+```bash
+pip install git+https://github.com/cvg/GeoCalib.git
+```
+
+### 8. Install Remaining Dependencies
+
+After PyTorch, MMEngine, MMCV, and GeoCalib are configured:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-The project uses dependencies including:
+The project uses libraries including:
 
 * PyTorch
 * OpenCV
@@ -207,23 +267,23 @@ The project uses dependencies including:
 * TIMM
 * Plyfile
 
-### 5. Install GeoCalib
-
-GeoCalib is installed directly from its GitHub repository:
-
-```bash
-pip install git+https://github.com/cvg/GeoCalib.git
-```
-
-### 6. Verify the Environment
+### 9. Verify the Environment
 
 Run:
 
 ```python
 import torch
+import mmcv
+import mmengine
+import open3d as o3d
+import cv2
 
 print("PyTorch:", torch.__version__)
 print("CUDA available:", torch.cuda.is_available())
+print("MMCV:", mmcv.__version__)
+print("MMEngine:", mmengine.__version__)
+print("Open3D:", o3d.__version__)
+print("OpenCV:", cv2.__version__)
 
 if torch.cuda.is_available():
     print("GPU:", torch.cuda.get_device_name(0))
@@ -259,7 +319,7 @@ The pipeline executes the following stages:
 1. Camera intrinsic estimation using GeoCalib.
 2. Metric depth estimation using Metric3D.
 3. Geometric back-projection to generate a colored point cloud.
-4. Point cloud processing and normal estimation.
+4. Point cloud downsampling and normal estimation.
 5. Surface mesh reconstruction.
 6. GLB export.
 
@@ -287,7 +347,7 @@ outputs/
     └── final_model.glb
 ```
 
-The final 3D model can be found at:
+The final reconstructed model can be found at:
 
 ```text
 outputs/model/final_model.glb
@@ -297,14 +357,14 @@ outputs/model/final_model.glb
 
 ### 1. Camera Intrinsic Estimation
 
-A single RGB image does not contain explicit camera calibration information.
+A single RGB image does not explicitly contain camera calibration parameters.
 
-**GeoCalib** is used to estimate intrinsic camera parameters such as:
+**GeoCalib** estimates camera intrinsics required for geometric reconstruction, including:
 
-* Focal length (`fx`, `fy`)
+* Focal lengths (`fx`, `fy`)
 * Principal point (`cx`, `cy`)
 
-These parameters are used to construct the camera model required for geometric back-projection.
+These parameters define the camera model used during back-projection.
 
 ### 2. Metric Depth Estimation
 
@@ -316,11 +376,11 @@ Each pixel receives an estimated depth value:
 Z = Depth(u, v)
 ```
 
-This produces a dense representation of the visible scene geometry.
+The resulting depth map provides an estimate of the visible scene geometry.
 
 ### 3. Geometric Back-Projection
 
-Using the camera intrinsics and predicted depth, each pixel is projected into 3D space:
+Using the predicted depth map and camera intrinsics, each pixel is projected into 3D space:
 
 ```text
 X = (u - cx) × Z / fx
@@ -330,44 +390,47 @@ Y = (v - cy) × Z / fy
 Z = Depth(u, v)
 ```
 
-The RGB value associated with each pixel is preserved, producing a colored 3D point cloud.
+The RGB value corresponding to each pixel is preserved, producing a colored 3D point cloud.
 
 ### 4. Point Cloud Processing
 
 The generated point cloud is processed using Open3D.
 
-This includes:
+Processing includes:
 
 * Voxel downsampling
 * Normal estimation
 * Normal orientation
-* Removal of invalid points
+* Removal of invalid depth points
 
 ### 5. Surface Reconstruction
 
-The processed point cloud is converted into a surface mesh using reconstruction techniques including:
+The processed point cloud is converted into a surface mesh.
+
+The pipeline experiments with reconstruction approaches including:
 
 * Ball Pivoting
 * Poisson Surface Reconstruction
 
-The mesh is cleaned by removing small disconnected components and unreferenced vertices.
+Mesh post-processing includes removing small disconnected components and unreferenced vertices.
 
 ### 6. GLB Export
 
-The reconstructed mesh is exported as a GLB file for visualization in standard 3D viewers and applications.
+The reconstructed mesh is exported as a GLB file for visualization in standard 3D viewers and compatible applications.
 
 ## Known Limitations
 
-This project reconstructs **visible scene geometry from a single image**. A single RGB image does not contain complete information about occluded surfaces or the back side of objects.
+This project reconstructs **visible scene geometry from a single RGB image**. A single viewpoint does not contain complete information about occluded surfaces or the back side of objects.
 
 Current limitations include:
 
-* Reconstruction quality depends heavily on the predicted depth map.
-* Objects with weak depth separation from the background can partially merge with surrounding surfaces.
+* Reconstruction quality depends heavily on monocular depth prediction.
+* Objects with weak depth separation from the background can partially merge with surrounding geometry.
+* Depth discontinuities between objects and their background may not always be sharply preserved.
 * Occluded geometry cannot be recovered from a single viewpoint.
 * The pipeline reconstructs visible surfaces rather than generating a complete 360° object.
-* Point cloud and mesh quality depend on depth consistency, camera parameter estimation, normal estimation, and meshing parameters.
-* Complex scenes can produce disconnected or distorted geometry.
+* Point cloud and mesh quality depend on depth consistency, camera intrinsic estimation, normal estimation, and meshing parameters.
+* Complex scenes can produce disconnected, noisy, or distorted geometry.
 
 ## Future Improvements
 
@@ -375,9 +438,9 @@ Potential improvements include:
 
 * Semantic object segmentation before reconstruction.
 * Object-aware depth refinement.
-* Improved point cloud filtering and outlier removal.
-* Adaptive meshing based on local point density.
 * Depth edge preservation and discontinuity refinement.
+* Improved point cloud filtering and statistical outlier removal.
+* Adaptive meshing based on local point density.
 * Multi-view reconstruction support.
 * Gaussian Splatting or neural surface representations.
 * Interactive web-based visualization and deployment.
@@ -393,7 +456,10 @@ Potential improvements include:
 * GeoCalib
 * MMCV
 * MMEngine
+* OpenMIM
 * TIMM
+* Kornia
+* Plyfile
 
 ## Acknowledgements
 
@@ -410,3 +476,4 @@ This project builds upon the following research and open-source projects:
 **Aniket Dhande**
 
 AI/ML and Computer Vision enthusiast building end-to-end machine learning and 3D computer vision systems.
+
